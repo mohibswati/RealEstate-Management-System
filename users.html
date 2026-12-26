@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User accounts - Estate Manager</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+    <link rel="stylesheet" href="style.css?v=2">
+</head>
+
+<body>
+    <header>
+        <a class="btn ghost" href="/">&larr; Back</a>
+        <div class="header-copy">
+            <p class="eyebrow">Admin</p>
+            <h1>User accounts</h1>
+        </div>
+    </header>
+
+    <main>
+        <section class="panel">
+            <div class="panel-head">
+                <div class="panel-heading">
+                    <h2>Registered users</h2>
+                    <p class="panel-note">Edit, disable, delete or reset the password of an account.</p>
+                </div>
+            </div>
+            <p id="message" role="status"></p>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Username</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="userRows"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="userDialog">
+        <form id="userForm">
+            <h2 id="dialogTitle"></h2>
+            <div class="fields" id="profileFields">
+                <div><label for="name">Full name</label><input id="name" maxlength="100"></div>
+                <div><label for="email">Email</label><input id="email" type="email" maxlength="254"></div>
+                <div><label for="role">Role</label>
+                    <select id="role"><option value="user">User</option><option value="admin">Admin</option></select></div>
+                <div><label for="active">Status</label>
+                    <select id="active"><option value="true">Active</option><option value="false">Disabled</option></select></div>
+            </div>
+            <div class="fields" id="passwordFields">
+                <div><label for="password">New password (at least 8 characters)</label>
+                    <input id="password" type="password" autocomplete="new-password" maxlength="128"></div>
+            </div>
+            <p id="dialogError" class="error" role="alert"></p>
+            <div class="actions">
+                <button type="button" class="btn ghost" id="cancelBtn">Cancel</button>
+                <button type="submit" class="btn primary">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="users.js?v=2"></script>
+</body>
+
+</html>

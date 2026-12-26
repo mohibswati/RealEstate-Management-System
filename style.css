@@ -870,3 +870,91 @@ dialog::backdrop {
         transition-duration: .01ms !important;
     }
 }
+
+
+/* Account box, login and sign-up pages */
+
+.account {
+    display: grid;
+    gap: 4px;
+    margin-top: 24px;
+    padding: 16px 10px 0;
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    overflow-wrap: anywhere;
+}
+
+.account small {
+    color: #91a5c3;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.account .btn {
+    margin-top: 8px;
+}
+
+.auth-page {
+    display: grid;
+    min-height: 100vh;
+    min-height: 100dvh;
+    place-items: center;
+    padding: 16px;
+}
+
+.auth-card {
+    width: min(420px, 100%);
+    padding: clamp(22px, 6vw, 34px);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+}
+
+.auth-note {
+    margin: 6px 0 18px;
+    color: var(--muted);
+}
+
+.auth-card form {
+    display: grid;
+    gap: 6px;
+}
+
+.auth-card label {
+    margin-top: 8px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* 16px stops phones from zooming in on focus. */
+.auth-card input {
+    width: 100%;
+    font-size: 16px;
+}
+
+.auth-card .btn {
+    min-height: 46px;
+}
+
+.error.ok {
+    color: var(--success);
+}
+
+.auth-foot {
+    margin-top: 18px;
+    text-align: center;
+}
+
+.auth-foot a {
+    color: var(--blue-700);
+    font-weight: 700;
+}
+
+.row-actions .btn {
+    margin-right: 6px;
+}
+
+a.btn {
+    text-decoration: none;
+}

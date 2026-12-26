@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log in - Estate Manager</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+    <link rel="stylesheet" href="style.css?v=2">
+</head>
+
+<body class="auth-page">
+    <main class="auth-card">
+        <p class="eyebrow">Estate Manager</p>
+        <h1>Log in</h1>
+        <p class="auth-note">Welcome back.</p>
+        <form id="authForm" data-mode="login">
+            <label for="username">Username or email</label>
+            <input id="username" name="username" type="text" required autocomplete="username" autocapitalize="none" maxlength="254">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="1024">
+            <p id="formError" class="error" role="alert"></p>
+            <button type="submit" class="btn primary">Log in</button>
+        </form>
+        <p class="auth-foot">New here? <a href="/signup">Create an account</a></p>
+    </main>
+    <script src="account.js?v=2"></script>
+</body>
+
+</html>
