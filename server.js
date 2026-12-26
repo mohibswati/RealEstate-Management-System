@@ -117,16 +117,16 @@ app.get("/api/test-db", async(req, res) => {
 app.get("/api/dashboard", async(req, res) => {
     try {
         const [employees] = await db.query(
-            "SELECT COUNT(*) AS total FROM Employees"
+            "SELECT COUNT(*) AS total FROM employees"
         );
         const [clients] = await db.query(
-            "SELECT COUNT(*) AS total FROM Clients"
+            "SELECT COUNT(*) AS total FROM clients"
         );
         const [properties] = await db.query(
-            "SELECT COUNT(*) AS total FROM Properties"
+            "SELECT COUNT(*) AS total FROM properties"
         );
         const [deals] = await db.query(
-            "SELECT COUNT(*) AS total FROM Deals"
+            "SELECT COUNT(*) AS total FROM deals"
         );
 
         res.json({
@@ -149,10 +149,10 @@ app.get("/api/properties", async(req, res) => {
         const [rows] = await db.query(`
             SELECT p.*, pt.type_name, l.city, l.area,
                    c.client_name AS owner_name
-            FROM Properties p
-            JOIN PropertyTypes pt ON p.type_id = pt.type_id
-            JOIN Locations l ON p.location_id = l.location_id
-            JOIN Clients c ON p.owner_id = c.client_id
+            FROM properties p
+            JOIN propertytypes pt ON p.type_id = pt.type_id
+            JOIN locations l ON p.location_id = l.location_id
+            JOIN clients c ON p.owner_id = c.client_id
             ORDER BY p.property_id DESC
         `);
 
@@ -206,7 +206,7 @@ app.post("/api/properties", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Properties
+            INSERT INTO properties
             (property_title, type_id, location_id, owner_id,
              area_size, area_unit, price, purpose, status, description)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -275,7 +275,7 @@ app.put("/api/properties/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Properties
+            UPDATE properties
             SET property_title = ?,
                 type_id = ?,
                 location_id = ?,
@@ -294,7 +294,7 @@ app.put("/api/properties/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("Properties", "property_id", id)) {
+            !await recordExists("properties", "property_id", id)) {
             return res.status(404).json({
                 message: "Property not found."
             });
@@ -316,7 +316,7 @@ app.delete("/api/properties/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM Properties WHERE property_id = ?", [id]
+            "DELETE FROM properties WHERE property_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -338,7 +338,7 @@ app.delete("/api/properties/:id", async(req, res) => {
 app.get("/api/clients", async(req, res) => {
     try {
         const [rows] = await db.query(
-            "SELECT * FROM Clients ORDER BY client_id DESC"
+            "SELECT * FROM clients ORDER BY client_id DESC"
         );
 
         res.json(rows);
@@ -377,7 +377,7 @@ app.post("/api/clients", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Clients
+            INSERT INTO clients
             (client_name, phone, email, address, client_type)
             VALUES (?, ?, ?, ?, ?)
         `, [
@@ -429,7 +429,7 @@ app.put("/api/clients/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Clients
+            UPDATE clients
             SET client_name = ?,
                 phone = ?,
                 email = ?,
@@ -447,7 +447,7 @@ app.put("/api/clients/:id", async(req, res) => {
 
         if (result.affectedRows === 0) {
             const [rows] = await db.query(
-                "SELECT client_id FROM Clients WHERE client_id = ?", [id]
+                "SELECT client_id FROM clients WHERE client_id = ?", [id]
             );
 
             if (!rows.length) {
@@ -469,7 +469,7 @@ app.delete("/api/clients/:id", async(req, res) => {
         const { id } = req.params;
 
         const [result] = await db.query(
-            "DELETE FROM Clients WHERE client_id = ?", [id]
+            "DELETE FROM clients WHERE client_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -493,7 +493,7 @@ app.get("/api/employees", async(req, res) => {
         const [rows] = await db.query(
             `SELECT employee_id, employee_name, phone, email, job_title,
                     salary, DATE_FORMAT(hire_date, '%Y-%m-%d') AS hire_date
-             FROM Employees
+             FROM employees
              ORDER BY employee_id DESC`
         );
 
@@ -541,7 +541,7 @@ app.post("/api/employees", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Employees
+            INSERT INTO employees
             (employee_name, phone, email, job_title, salary, hire_date)
             VALUES (?, ?, ?, ?, ?, ?)
         `, [
@@ -606,7 +606,7 @@ app.put("/api/employees/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Employees
+            UPDATE employees
             SET employee_name = ?, phone = ?, email = ?, job_title = ?,
                 salary = ?, hire_date = ?
             WHERE employee_id = ?
@@ -622,7 +622,7 @@ app.put("/api/employees/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("Employees", "employee_id", id)) {
+            !await recordExists("employees", "employee_id", id)) {
             return res.status(404).json({ message: "Employee not found." });
         }
 
@@ -642,7 +642,7 @@ app.delete("/api/employees/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM Employees WHERE employee_id = ?", [id]
+            "DELETE FROM employees WHERE employee_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -671,10 +671,10 @@ app.get("/api/deals", async(req, res) => {
                    DATE_FORMAT(d.deal_date, '%Y-%m-%d') AS deal_date,
                    d.deal_status, p.property_title, c.client_name,
                    e.employee_name
-            FROM Deals d
-            JOIN Properties p ON d.property_id = p.property_id
-            JOIN Clients c ON d.client_id = c.client_id
-            JOIN Employees e ON d.employee_id = e.employee_id
+            FROM deals d
+            JOIN properties p ON d.property_id = p.property_id
+            JOIN clients c ON d.client_id = c.client_id
+            JOIN employees e ON d.employee_id = e.employee_id
             ORDER BY d.deal_id DESC
         `);
 
@@ -730,7 +730,7 @@ app.post("/api/deals", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Deals
+            INSERT INTO deals
             (property_id, client_id, employee_id, deal_type,
              deal_amount, deal_date, deal_status)
             VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -804,7 +804,7 @@ app.put("/api/deals/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Deals
+            UPDATE deals
             SET property_id = ?, client_id = ?, employee_id = ?,
                 deal_type = ?, deal_amount = ?, deal_date = ?, deal_status = ?
             WHERE deal_id = ?
@@ -820,7 +820,7 @@ app.put("/api/deals/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("Deals", "deal_id", id)) {
+            !await recordExists("deals", "deal_id", id)) {
             return res.status(404).json({ message: "Deal not found." });
         }
 
@@ -840,7 +840,7 @@ app.delete("/api/deals/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM Deals WHERE deal_id = ?", [id]
+            "DELETE FROM deals WHERE deal_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -864,9 +864,9 @@ app.get("/api/inquiries", async(req, res) => {
                    DATE_FORMAT(i.inquiry_date, '%Y-%m-%d') AS inquiry_date,
                    i.inquiry_status, i.notes,
                    p.property_title, c.client_name
-            FROM PropertyInquiries i
-            JOIN Properties p ON i.property_id = p.property_id
-            JOIN Clients c ON i.client_id = c.client_id
+            FROM propertyinquiries i
+            JOIN properties p ON i.property_id = p.property_id
+            JOIN clients c ON i.client_id = c.client_id
             ORDER BY i.inquiry_id DESC
         `);
 
@@ -908,7 +908,7 @@ app.post("/api/inquiries", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO PropertyInquiries
+            INSERT INTO propertyinquiries
             (property_id, client_id, inquiry_date, inquiry_status, notes)
             VALUES (?, ?, ?, ?, ?)
         `, [
@@ -964,7 +964,7 @@ app.put("/api/inquiries/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE PropertyInquiries
+            UPDATE propertyinquiries
             SET property_id = ?, client_id = ?, inquiry_date = ?,
                 inquiry_status = ?, notes = ?
             WHERE inquiry_id = ?
@@ -978,7 +978,7 @@ app.put("/api/inquiries/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("PropertyInquiries", "inquiry_id", id)) {
+            !await recordExists("propertyinquiries", "inquiry_id", id)) {
             return res.status(404).json({ message: "Inquiry not found." });
         }
 
@@ -998,7 +998,7 @@ app.delete("/api/inquiries/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM PropertyInquiries WHERE inquiry_id = ?", [id]
+            "DELETE FROM propertyinquiries WHERE inquiry_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -1022,8 +1022,8 @@ app.get("/api/payments", async(req, res) => {
                    DATE_FORMAT(pay.payment_date, '%Y-%m-%d') AS payment_date,
                    pay.payment_method, pay.payment_status, pay.description,
                    d.deal_type, d.deal_amount
-            FROM Payments pay
-            JOIN Deals d ON pay.deal_id = d.deal_id
+            FROM payments pay
+            JOIN deals d ON pay.deal_id = d.deal_id
             ORDER BY pay.payment_id DESC
         `);
 
@@ -1077,7 +1077,7 @@ app.post("/api/payments", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Payments
+            INSERT INTO payments
             (deal_id, amount, payment_date, payment_method,
              payment_status, description)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -1143,7 +1143,7 @@ app.put("/api/payments/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Payments
+            UPDATE payments
             SET deal_id = ?, amount = ?, payment_date = ?,
                 payment_method = ?, payment_status = ?, description = ?
             WHERE payment_id = ?
@@ -1158,7 +1158,7 @@ app.put("/api/payments/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("Payments", "payment_id", id)) {
+            !await recordExists("payments", "payment_id", id)) {
             return res.status(404).json({ message: "Payment not found." });
         }
 
@@ -1178,7 +1178,7 @@ app.delete("/api/payments/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM Payments WHERE payment_id = ?", [id]
+            "DELETE FROM payments WHERE payment_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -1202,9 +1202,9 @@ app.get("/api/commissions", async(req, res) => {
                    com.commission_rate, com.commission_amount,
                    DATE_FORMAT(com.commission_date, '%Y-%m-%d') AS commission_date,
                    com.payment_status, e.employee_name, d.deal_type
-            FROM Commissions com
-            JOIN Employees e ON com.employee_id = e.employee_id
-            JOIN Deals d ON com.deal_id = d.deal_id
+            FROM commissions com
+            JOIN employees e ON com.employee_id = e.employee_id
+            JOIN deals d ON com.deal_id = d.deal_id
             ORDER BY com.commission_id DESC
         `);
 
@@ -1259,7 +1259,7 @@ app.post("/api/commissions", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            INSERT INTO Commissions
+            INSERT INTO commissions
             (deal_id, employee_id, commission_rate, commission_amount,
              commission_date, payment_status)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -1331,7 +1331,7 @@ app.put("/api/commissions/:id", async(req, res) => {
         }
 
         const [result] = await db.query(`
-            UPDATE Commissions
+            UPDATE commissions
             SET deal_id = ?, employee_id = ?, commission_rate = ?,
                 commission_amount = ?, commission_date = ?, payment_status = ?
             WHERE commission_id = ?
@@ -1346,7 +1346,7 @@ app.put("/api/commissions/:id", async(req, res) => {
         ]);
 
         if (result.affectedRows === 0 &&
-            !await recordExists("Commissions", "commission_id", id)) {
+            !await recordExists("commissions", "commission_id", id)) {
             return res.status(404).json({ message: "Commission not found." });
         }
 
@@ -1366,7 +1366,7 @@ app.delete("/api/commissions/:id", async(req, res) => {
         }
 
         const [result] = await db.query(
-            "DELETE FROM Commissions WHERE commission_id = ?", [id]
+            "DELETE FROM commissions WHERE commission_id = ?", [id]
         );
 
         if (result.affectedRows === 0) {
@@ -1383,6 +1383,28 @@ app.delete("/api/commissions/:id", async(req, res) => {
 // Start server
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+// Log at startup whether every table the app uses can be read.
+const TABLES = ["employees", "clients", "properties", "propertytypes",
+    "locations", "deals", "propertyinquiries", "payments", "commissions"];
+
+async function checkDatabase() {
+    try {
+        const counts = [];
+
+        for (const table of TABLES) {
+            const [rows] = await db.query(
+                `SELECT COUNT(*) AS total FROM ${table}`
+            );
+            counts.push(`${table}=${rows[0].total}`);
+        }
+
+        console.log(`Database check passed: ${counts.join(", ")}`);
+    } catch (error) {
+        console.error(`Database check failed: ${error.code} ${error.message}`);
+    }
+}
+
+app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+    checkDatabase();
 });
