@@ -1,15 +1,73 @@
 const express = require("express");
-const cors = require("cors");
 const db = require("./db");
 const path = require("path");
-const requireLogin = require("./auth");
+const auth = require("./auth");
 require("dotenv").config();
 
 const app = express();
 
-app.use(cors());
-app.use(requireLogin);
-app.use(express.json());
+// Railway terminates HTTPS in front of the app.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+app.use((req, res, next) => {
+    res.set({
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": process.env.NODE_ENV === "production" ?
+            "DENY" : "SAMEORIGIN",
+        "Referrer-Policy": "same-origin"
+    });
+    if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
+    next();
+});
+
+// Writes must be JSON. Other websites cannot send JSON with a user's cookie,
+// which blocks cross-site request forgery.
+app.use((req, res, next) => {
+    if (["POST", "PUT", "PATCH"].includes(req.method) &&
+        !req.is("application/json")) {
+        return res.status(415).json({ message: "Send the data as JSON." });
+    }
+    next();
+});
+
+app.use(express.json({ limit: "50kb" }));
+
+// Every request body is a flat object of short text, numbers or true/false.
+app.use((req, res, next) => {
+    if (!["POST", "PUT", "PATCH"].includes(req.method)) return next();
+
+    const body = req.body;
+    const valid = body && typeof body === "object" && !Array.isArray(body) &&
+        Object.values(body).every(value =>
+            value === null || typeof value === "number" ||
+            typeof value === "boolean" ||
+            (typeof value === "string" && value.length <= 2000));
+
+    if (!valid) {
+        return res.status(400).json({ message: "The submitted data is not valid." });
+    }
+    next();
+});
+
+// These fields must be text.
+const TEXT_FIELDS = ["property_title", "description", "client_name", "phone",
+    "email", "address", "employee_name", "job_title", "notes"];
+
+app.use("/api", (req, res, next) => {
+    const wrong = TEXT_FIELDS.find(field => {
+        const value = req.body?.[field];
+        return value !== undefined && value !== null &&
+            typeof value !== "string";
+    });
+
+    if (wrong) {
+        return res.status(400).json({
+            message: `${wrong.replaceAll("_", " ")} must be text.`
+        });
+    }
+    next();
+});
 
 function isPositiveInteger(value) {
     return Number.isInteger(Number(value)) && Number(value) > 0;
@@ -76,22 +134,54 @@ function sendDatabaseError(res, error, context) {
         });
     }
 
+    if (["ER_BAD_NULL_ERROR", "ER_TRUNCATED_WRONG_VALUE",
+        "ER_TRUNCATED_WRONG_VALUE_FOR_FIELD", "ER_WARN_DATA_OUT_OF_RANGE",
+        "WARN_DATA_TRUNCATED"].includes(error.code)) {
+        return res.status(400).json({
+            message: "One of the entered values is not valid."
+        });
+    }
+
+    console.error(`${context}: ${error.code} ${error.message}`);
     return res.status(500).json({
-        message: `${context} could not be saved.`,
-        error: error.message
+        message: `${context} could not be saved.`
     });
 }
 
-// Website files. Listed one by one so server code is never downloadable.
-const WEBSITE_FILES = {
-    "/": "index.html",
-    "/index.html": "index.html",
-    "/script.js": "script.js",
-    "/style.css": "style.css"
-};
+function sendServerError(res, error) {
+    console.error(`Request failed: ${error.code} ${error.message}`);
+    res.status(500).json({ error: "Something went wrong. Please try again." });
+}
 
-app.get(Object.keys(WEBSITE_FILES), (req, res) => {
-    res.sendFile(path.join(__dirname, WEBSITE_FILES[req.path]));
+// Website files. Listed one by one so server code is never downloadable.
+const sendPage = file => (req, res) =>
+    res.sendFile(path.join(__dirname, file));
+
+// Open to everyone: the login and sign-up pages.
+app.get("/style.css", sendPage("style.css"));
+app.get("/account.js", sendPage("account.js"));
+app.get(["/login", "/signup"], async(req, res) => {
+    if (await auth.currentUser(req)) return res.redirect("/");
+    res.sendFile(path.join(__dirname, `${req.path.slice(1)}.html`));
+});
+app.use(auth.publicRoutes);
+
+// Everything below requires a signed-in user.
+app.use(auth.requireLogin);
+app.use(auth.sessionRoutes);
+app.use(auth.userRoutes);
+
+app.get(["/", "/index.html"], sendPage("index.html"));
+app.get("/script.js", sendPage("script.js"));
+app.get("/users", auth.requireAdmin, sendPage("users.html"));
+app.get("/users.js", auth.requireAdmin, sendPage("users.js"));
+
+// Record IDs in the address must be positive whole numbers.
+app.param("id", (req, res, next, id) => {
+    if (!isPositiveInteger(id)) {
+        return res.status(400).json({ message: "Invalid record ID." });
+    }
+    next();
 });
 
 // Test MySQL connection
@@ -106,10 +196,8 @@ app.get("/api/test-db", async(req, res) => {
             database: result[0].database_name
         });
     } catch (error) {
-        res.status(500).json({
-            status: "Failed",
-            error: error.message
-        });
+        console.error(`Database test: ${error.code} ${error.message}`);
+        res.status(500).json({ status: "Failed" });
     }
 });
 
@@ -136,7 +224,7 @@ app.get("/api/dashboard", async(req, res) => {
             deals: deals[0].total
         });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -158,7 +246,7 @@ app.get("/api/properties", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -343,7 +431,7 @@ app.get("/api/clients", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -499,7 +587,7 @@ app.get("/api/employees", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -680,7 +768,7 @@ app.get("/api/deals", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -872,7 +960,7 @@ app.get("/api/inquiries", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -1029,7 +1117,7 @@ app.get("/api/payments", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -1210,7 +1298,7 @@ app.get("/api/commissions", async(req, res) => {
 
         res.json(rows);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        sendServerError(res, error);
     }
 });
 
@@ -1380,15 +1468,28 @@ app.delete("/api/commissions/:id", async(req, res) => {
 });
 
 
+// Anything unexpected: log it, tell the browser nothing internal.
+app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+
+    if (error.type === "entity.parse.failed" ||
+        error.type === "entity.too.large") {
+        return res.status(400).json({ message: "The submitted data is not valid." });
+    }
+    sendServerError(res, error);
+});
+
+
 // Start server
 const PORT = process.env.PORT || 5000;
 
 // Log at startup whether every table the app uses can be read.
 const TABLES = ["employees", "clients", "properties", "propertytypes",
-    "locations", "deals", "propertyinquiries", "payments", "commissions"];
+    "locations", "deals", "propertyinquiries", "payments", "commissions", "app_users"];
 
 async function checkDatabase() {
     try {
+        await auth.ensureSchema();
         const counts = [];
 
         for (const table of TABLES) {

@@ -35,3 +35,10 @@ A web-based Real Estate Management System developed to manage properties, client
 ## Important
 This project uses MySQL and a Node.js backend. GitHub Pages alone cannot run the complete application.
 
+
+
+## Accounts
+- Anyone can sign up at `/signup` and log in at `/login`. All signed-in users share the same records.
+- The main admin logs in with the `APP_USERNAME` and `APP_PASSWORD` variables.
+- Admins manage accounts at `/users`.
+- Accounts are stored in `app_users` (passwords hashed with scrypt) and logins in `app_sessions`. Both tables are created automatically on startup.

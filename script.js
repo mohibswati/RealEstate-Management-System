@@ -352,6 +352,11 @@ async function apiRequest(path, options = {}) {
         data = { message: text };
     }
 
+    // The session ended: go back to the login page.
+    if (response.status === 401) {
+        location.href = "/login";
+    }
+
     if (!response.ok) {
         throw new Error(
             data.message ||
@@ -992,10 +997,36 @@ function setupButtons() {
 }
 
 
+// SIGNED-IN ACCOUNT
+async function setupAccount() {
+    const { user } = await apiRequest("/api/auth/me");
+
+    $("accountName").textContent = user.name;
+    $("accountRole").textContent = user.role === "admin" ? "Admin" : "User";
+
+    if (user.role === "admin") {
+        const link = document.createElement("a");
+        link.href = "/users";
+        link.textContent = "User accounts";
+        $("nav").appendChild(link);
+    }
+
+    $("logoutBtn").addEventListener("click", async() => {
+        try {
+            await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+            location.href = "/login";
+        } catch (error) {
+            showMessage("Could not log out: " + error.message, true);
+        }
+    });
+}
+
+
 // INITIALIZE APPLICATION
 async function initializeApp() {
     setupNavigation();
     setupButtons();
+    await setupAccount();
 
     await loadStats();
     await loadTable();
