@@ -1,4 +1,5 @@
-const API_URL = "http://localhost:5000";
+// The website and API are served by the same server.
+const API_URL = "";
 
 const MODULES = {
     dashboard: {

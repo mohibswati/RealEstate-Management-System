@@ -1,11 +1,14 @@
 const express = require("express");
 const cors = require("cors");
 const db = require("./db");
+const path = require("path");
+const requireLogin = require("./auth");
 require("dotenv").config();
 
 const app = express();
 
 app.use(cors());
+app.use(requireLogin);
 app.use(express.json());
 
 function isPositiveInteger(value) {
@@ -79,9 +82,16 @@ function sendDatabaseError(res, error, context) {
     });
 }
 
-// Home route
-app.get("/", (req, res) => {
-    res.send("Real Estate Management System is running!");
+// Website files. Listed one by one so server code is never downloadable.
+const WEBSITE_FILES = {
+    "/": "index.html",
+    "/index.html": "index.html",
+    "/script.js": "script.js",
+    "/style.css": "style.css"
+};
+
+app.get(Object.keys(WEBSITE_FILES), (req, res) => {
+    res.sendFile(path.join(__dirname, WEBSITE_FILES[req.path]));
 });
 
 // Test MySQL connection
