@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real Estate &amp; Property Dealership Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+    <link rel="stylesheet" href="style.css?v=20261226">
+</head>
+
+<body>
+    <aside id="sidebar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M3 21V9l7-5 7 5v12M17 12h4v9H2M8 21v-6h4v6"/></svg>
+            </span>
+            <span>Estate Manager<small>Property dealership</small></span>
+        </div>
+        <nav id="nav" aria-label="Main"></nav>
+    </aside>
+    <div id="overlay"></div>
+
+    <div class="app">
+        <header>
+            <button id="menuBtn" class="btn ghost" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+            <div class="header-copy">
+                <p class="eyebrow">Real Estate Operations</p>
+                <h1 id="pageTitle">Dashboard</h1>
+                <p id="pageSubtitle"></p>
+            </div>
+            <button id="refreshBtn" class="btn ghost">Refresh</button>
+        </header>
+
+        <main>
+            <section id="stats" class="stats" aria-label="Dashboard statistics">
+                <div>
+                    <span class="stat-icon" aria-hidden="true">⌂</span>
+                    <span class="stat-label">Total properties</span>
+                    <strong id="properties">–</strong>
+                </div>
+                <div>
+                    <span class="stat-icon" aria-hidden="true">◎</span>
+                    <span class="stat-label">Total clients</span>
+                    <strong id="clients">–</strong>
+                </div>
+                <div>
+                    <span class="stat-icon" aria-hidden="true">♙</span>
+                    <span class="stat-label">Total employees</span>
+                    <strong id="employees">–</strong>
+                </div>
+                <div>
+                    <span class="stat-icon" aria-hidden="true">✓</span>
+                    <span class="stat-label">Total deals</span>
+                    <strong id="deals">–</strong>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head">
+                    <div class="panel-heading">
+                        <h2 id="tableTitle">All property deals</h2>
+                        <p class="panel-note">Browse, search and manage your records.</p>
+                    </div>
+                    <button id="addBtn" class="btn primary" hidden></button>
+                </div>
+                <div class="toolbar">
+                    <input id="search" type="search" placeholder="Search records" aria-label="Search records">
+                    <select id="filter" aria-label="Filter by status or type"></select>
+                </div>
+                <p id="message" role="status"></p>
+                <div class="table-container">
+                    <table>
+                        <thead id="tableHead"></thead>
+                        <tbody id="tableBody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <dialog id="formDialog">
+        <form id="recordForm" novalidate>
+            <h2 id="formTitle"></h2>
+            <div id="formFields" class="fields"></div>
+            <p id="formError" class="error" role="alert"></p>
+            <div class="actions">
+                <button type="button" class="btn ghost" data-close>Cancel</button>
+                <button type="submit" id="saveBtn" class="btn primary">Save</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="confirmDialog">
+        <form method="dialog">
+            <h2>Delete record?</h2>
+            <p id="confirmText"></p>
+            <div class="actions">
+                <button class="btn ghost" value="no">Cancel</button>
+                <button class="btn danger" value="yes">Delete</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toasts" aria-live="polite"></div>
+    <script src="script.js?v=20261226"></script>
+</body>
+
+</html>
