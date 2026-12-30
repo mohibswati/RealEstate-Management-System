@@ -125,6 +125,16 @@ const EMPLOYEE_FIELDS = [
         min: 0,
         step: "0.01"
     },
+    {
+        name: "commission_rate",
+        label: "Commission Rate (%)",
+        type: "number",
+        required: false,
+        min: 0,
+        max: 100,
+        step: "0.01",
+        defaultValue: "0"
+    },
     { name: "hire_date", label: "Hire Date", type: "date", required: false }
 ];
 
@@ -290,23 +300,7 @@ const COMMISSION_FIELDS = [
         optionValue: "employee_id",
         optionLabel: row => `${row.employee_name} (#${row.employee_id})`
     },
-    {
-        name: "commission_rate",
-        label: "Commission Rate (%)",
-        type: "number",
-        required: true,
-        min: 0,
-        max: 100,
-        step: "0.01"
-    },
-    {
-        name: "commission_amount",
-        label: "Commission Amount",
-        type: "number",
-        required: true,
-        min: 0,
-        step: "0.01"
-    },
+
     {
         name: "commission_date",
         label: "Commission Date",
@@ -449,7 +443,7 @@ function getFormConfig() {
 
     if (currentModule === "employees") {
         return {
-            fields: EMPLOYEE_FIELDS,
+            fields: isAdmin ? EMPLOYEE_FIELDS : EMPLOYEE_FIELDS.filter(field => field.name !== "commission_rate"),
             idField: "employee_id",
             title: "Employee",
             endpoint: "/api/employees"
