@@ -328,6 +328,7 @@ let allRows = [];
 let editingRecordId = null;
 let referenceOptions = {};
 let isAdmin = false;
+let currentUserId = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -496,6 +497,12 @@ function getFormConfig() {
 
 
 // RENDER TABLE
+function canManageRecord(row) {
+    return isAdmin || (currentUserId !== null &&
+        row.created_by !== null && row.created_by !== undefined &&
+        Number(row.created_by) === Number(currentUserId));
+}
+
 function renderTable(rows) {
     const head = $("tableHead");
     const body = $("tableBody");
@@ -524,7 +531,7 @@ function renderTable(rows) {
 
     const config = getFormConfig();
 
-    if (config && isAdmin) {
+    if (config && rows.some(canManageRecord)) {
         const th = document.createElement("th");
         th.textContent = "Actions";
         headerRow.appendChild(th);
@@ -553,7 +560,7 @@ function renderTable(rows) {
             tr.appendChild(td);
         });
 
-        if (config && isAdmin) {
+        if (config && canManageRecord(row)) {
             const actionCell = document.createElement("td");
 
             const editButton = document.createElement("button");
@@ -596,7 +603,7 @@ async function loadTable() {
     const addButton = $("addBtn");
     const config = getFormConfig();
 
-    if (config && isAdmin) {
+    if (config) {
         addButton.hidden = false;
         addButton.disabled = false;
         addButton.style.display = "inline-flex";
@@ -738,7 +745,7 @@ function buildForm(fields, optionsByEndpoint = {}) {
 async function openRecordForm(record = null) {
     const config = getFormConfig();
 
-    if (!isAdmin || !config) return;
+    if (!config) return;
 
     editingRecordId = record ? record[config.idField] : null;
 
@@ -792,7 +799,7 @@ async function saveRecord(event) {
 
     const config = getFormConfig();
 
-    if (!isAdmin || !config) return;
+    if (!config) return;
 
     const wasEditing = editingRecordId !== null;
     const recordId = editingRecordId;
@@ -1004,7 +1011,8 @@ async function setupAccount() {
 
     isAdmin = user.role === "admin";
     $("accountName").textContent = user.name;
-    $("accountRole").textContent = isAdmin ? "Admin" : "Read-only User";
+    currentUserId = user.id === null || user.id === undefined ? null : Number(user.id);
+    $("accountRole").textContent = isAdmin ? "Admin" : "User";
 
     if (user.role === "admin") {
         const link = document.createElement("a");
