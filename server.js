@@ -199,10 +199,10 @@ async function ensureOwnershipSchema() {
     return ownershipSchemaReady;
 }
 app.use("/api", async (req, res, next) => {
-    const match = req.path.match(/^\/(properties|clients|employees|deals|inquiries|payments|commissions)(?:\/(\d+))?$/);
-    if (!match || !["POST", "PUT", "DELETE"].includes(req.method)) return next();
     try {
         await ensureOwnershipSchema();
+        const match = req.path.match(/^\/(properties|clients|employees|deals|inquiries|payments|commissions)(?:\/(\d+))?$/);
+        if (!match || !["POST", "PUT", "DELETE"].includes(req.method)) return next();
         const [table, idColumn] = OWNED_RESOURCES[match[1]];
         if (req.method === "POST") return next();
         if (req.user.role === "admin") return next();
@@ -811,7 +811,7 @@ app.get("/api/deals", async(req, res) => {
             SELECT d.deal_id, d.property_id, d.client_id, d.employee_id,
                    d.deal_type, d.deal_amount,
                    DATE_FORMAT(d.deal_date, '%Y-%m-%d') AS deal_date,
-                   d.deal_status, p.property_title, c.client_name,
+                   d.deal_status, d.created_by, p.property_title, c.client_name,
                    e.employee_name
             FROM deals d
             JOIN properties p ON d.property_id = p.property_id
@@ -1005,7 +1005,7 @@ app.get("/api/inquiries", async(req, res) => {
         const [rows] = await db.query(`
             SELECT i.inquiry_id, i.property_id, i.client_id,
                    DATE_FORMAT(i.inquiry_date, '%Y-%m-%d') AS inquiry_date,
-                   i.inquiry_status, i.notes,
+                   i.inquiry_status, i.notes, i.created_by,
                    p.property_title, c.client_name
             FROM propertyinquiries i
             JOIN properties p ON i.property_id = p.property_id
@@ -1164,7 +1164,7 @@ app.get("/api/payments", async(req, res) => {
         const [rows] = await db.query(`
             SELECT pay.payment_id, pay.deal_id, pay.amount,
                    DATE_FORMAT(pay.payment_date, '%Y-%m-%d') AS payment_date,
-                   pay.payment_method, pay.payment_status, pay.description,
+                   pay.payment_method, pay.payment_status, pay.description, pay.created_by,
                    d.deal_type, d.deal_amount
             FROM payments pay
             JOIN deals d ON pay.deal_id = d.deal_id
@@ -1346,7 +1346,7 @@ app.get("/api/commissions", async(req, res) => {
             SELECT com.commission_id, com.deal_id, com.employee_id,
                    com.commission_rate, com.commission_amount,
                    DATE_FORMAT(com.commission_date, '%Y-%m-%d') AS commission_date,
-                   com.payment_status, e.employee_name, d.deal_type
+                   com.payment_status, com.created_by, e.employee_name, d.deal_type
             FROM commissions com
             JOIN employees e ON com.employee_id = e.employee_id
             JOIN deals d ON com.deal_id = d.deal_id
