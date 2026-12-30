@@ -917,7 +917,7 @@ app.post("/api/deals", async(req, res) => {
             );
             if (!employees.length) throw new Error("Selected employee was not found.");
             const rate = Number(employees[0].commission_rate || 0);
-            const amount = Math.round(Number(deal_amount) * rate) / 100;
+            const amount = Math.round(Number(deal_amount) * rate * 100) / 100;
             if (rate > 0) {
                 await connection.query(`
                     INSERT INTO commissions
@@ -1429,7 +1429,7 @@ app.post("/api/commissions", async(req, res) => {
             return res.status(400).json({ message: "Selected deal or employee was not found." });
         }
         const rate = Number(employees[0].commission_rate || 0);
-        const amount = Math.round(Number(deals[0].deal_amount) * rate) / 100;
+        const amount = Math.round(Number(deals[0].deal_amount) * rate * 100) / 100;
         if (rate <= 0) {
             return res.status(400).json({ message: "Set a commission rate for this employee first." });
         }
@@ -1510,7 +1510,7 @@ app.put("/api/commissions/:id", async(req, res) => {
             return res.status(400).json({ message: "Selected deal or employee was not found." });
         }
         const rate = Number(employees[0].commission_rate || 0);
-        const amount = Math.round(Number(deals[0].deal_amount) * rate) / 100;
+        const amount = Math.round(Number(deals[0].deal_amount) * rate * 100) / 100;
 
         if (commission_date && !isValidDate(commission_date)) {
             return res.status(400).json({
