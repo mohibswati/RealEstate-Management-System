@@ -889,7 +889,7 @@ async function saveRecord(event) {
 async function deleteRecord(id) {
     const config = getFormConfig();
 
-    if (!isAdmin || !config) return;
+    if (!config) return;
 
     const confirmed = confirm(
         `Are you sure you want to delete this ${config.title.toLowerCase()}?`
