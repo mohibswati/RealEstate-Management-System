@@ -43,7 +43,7 @@ function openDialog(user, password) {
     $("passwordFields").hidden = !password;
     $("name").value = user.full_name;
     $("email").value = user.email;
-    $("role").value = user.role;
+    $("role").value = "Read-only User";
     $("active").value = String(Boolean(user.is_active));
     $("password").value = "";
     $("dialogError").textContent = "";
@@ -105,7 +105,7 @@ $("userForm").addEventListener("submit", async event => {
             await api(path, "PUT", {
                 name: $("name").value,
                 email: $("email").value,
-                role: $("role").value,
+                role: "user",
                 is_active: $("active").value === "true"
             });
         }
