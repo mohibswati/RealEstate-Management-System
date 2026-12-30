@@ -171,13 +171,55 @@ app.use(auth.requireLogin);
 app.use(auth.sessionRoutes);
 app.use(auth.userRoutes);
 
-// All record-creation, update and delete APIs are admin-only.
-// Read-only users can still use every GET endpoint.
-app.use("/api", (req, res, next) => {
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
-        return auth.requireAdmin(req, res, next);
+// Each record is owned by the account that created it. Admin can manage all.
+const OWNED_RESOURCES = {
+    properties: ["properties", "property_id"],
+    clients: ["clients", "client_id"],
+    employees: ["employees", "employee_id"],
+    deals: ["deals", "deal_id"],
+    inquiries: ["propertyinquiries", "inquiry_id"],
+    payments: ["payments", "payment_id"],
+    commissions: ["commissions", "commission_id"]
+};
+let ownershipSchemaReady;
+async function ensureOwnershipSchema() {
+    if (!ownershipSchemaReady) {
+        ownershipSchemaReady = (async () => {
+            for (const [table] of Object.values(OWNED_RESOURCES)) {
+                const [columns] = await db.query(
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'created_by'",
+                    [table]
+                );
+                if (!columns.length) {
+                    await db.query(`ALTER TABLE ${table} ADD COLUMN created_by INT NULL`);
+                }
+            }
+        })().catch(error => { ownershipSchemaReady = undefined; throw error; });
     }
-    next();
+    return ownershipSchemaReady;
+}
+app.use("/api", async (req, res, next) => {
+    const match = req.path.match(/^\/(properties|clients|employees|deals|inquiries|payments|commissions)(?:\/(\d+))?$/);
+    if (!match || !["POST", "PUT", "DELETE"].includes(req.method)) return next();
+    try {
+        await ensureOwnershipSchema();
+        const [table, idColumn] = OWNED_RESOURCES[match[1]];
+        if (req.method === "POST") return next();
+        if (req.user.role === "admin") return next();
+
+        const id = Number(match[2]);
+        const [rows] = await db.query(
+            `SELECT created_by FROM ${table} WHERE ${idColumn} = ? LIMIT 1`,
+            [id]
+        );
+        if (!rows.length) return res.status(404).json({ message: "Record not found." });
+        if (rows[0].created_by === null || Number(rows[0].created_by) !== Number(req.user.id)) {
+            return res.status(403).json({ message: "You can only edit or delete records created by your account." });
+        }
+        next();
+    } catch (error) {
+        sendServerError(res, error);
+    }
 });
 
 app.get(["/", "/index.html"], sendPage("index.html"));
@@ -305,12 +347,13 @@ app.post("/api/properties", async(req, res) => {
         const [result] = await db.query(`
             INSERT INTO properties
             (property_title, type_id, location_id, owner_id,
-             area_size, area_unit, price, purpose, status, description)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             area_size, area_unit, price, purpose, status, description, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             property_title.trim(), type_id, location_id, owner_id,
             Number(area_size), area_unit, Number(price), purpose,
-            status || "Available", description || null
+            status || "Available", description || null,
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -475,14 +518,15 @@ app.post("/api/clients", async(req, res) => {
 
         const [result] = await db.query(`
             INSERT INTO clients
-            (client_name, phone, email, address, client_type)
-            VALUES (?, ?, ?, ?, ?)
+            (client_name, phone, email, address, client_type, created_by)
+            VALUES (?, ?, ?, ?, ?, ?)
         `, [
             client_name.trim(),
             phone,
             email || null,
             address || null,
-            client_type
+            client_type,
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -589,7 +633,7 @@ app.get("/api/employees", async(req, res) => {
     try {
         const [rows] = await db.query(
             `SELECT employee_id, employee_name, phone, email, job_title,
-                    salary, DATE_FORMAT(hire_date, '%Y-%m-%d') AS hire_date
+                    salary, DATE_FORMAT(hire_date, '%Y-%m-%d') AS hire_date, created_by
              FROM employees
              ORDER BY employee_id DESC`
         );
@@ -639,8 +683,8 @@ app.post("/api/employees", async(req, res) => {
 
         const [result] = await db.query(`
             INSERT INTO employees
-            (employee_name, phone, email, job_title, salary, hire_date)
-            VALUES (?, ?, ?, ?, ?, ?)
+            (employee_name, phone, email, job_title, salary, hire_date, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         `, [
             employee_name.trim(),
             optionalValue(phone),
@@ -648,7 +692,8 @@ app.post("/api/employees", async(req, res) => {
             optionalValue(job_title),
             salary === "" || salary === undefined || salary === null ?
                 null : Number(salary),
-            optionalValue(hire_date)
+            optionalValue(hire_date),
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -829,8 +874,8 @@ app.post("/api/deals", async(req, res) => {
         const [result] = await db.query(`
             INSERT INTO deals
             (property_id, client_id, employee_id, deal_type,
-             deal_amount, deal_date, deal_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+             deal_amount, deal_date, deal_status, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             property_id,
             client_id,
@@ -838,7 +883,8 @@ app.post("/api/deals", async(req, res) => {
             deal_type,
             Number(deal_amount),
             deal_date,
-            deal_status || "Pending"
+            deal_status || "Pending",
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -1006,14 +1052,15 @@ app.post("/api/inquiries", async(req, res) => {
 
         const [result] = await db.query(`
             INSERT INTO propertyinquiries
-            (property_id, client_id, inquiry_date, inquiry_status, notes)
-            VALUES (?, ?, ?, ?, ?)
+            (property_id, client_id, inquiry_date, inquiry_status, notes, created_by)
+            VALUES (?, ?, ?, ?, ?, ?)
         `, [
             property_id,
             client_id,
             inquiry_date,
             inquiry_status || "Pending",
-            optionalValue(notes)
+            optionalValue(notes),
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -1176,15 +1223,16 @@ app.post("/api/payments", async(req, res) => {
         const [result] = await db.query(`
             INSERT INTO payments
             (deal_id, amount, payment_date, payment_method,
-             payment_status, description)
-            VALUES (?, ?, ?, ?, ?, ?)
+             payment_status, description, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         `, [
             deal_id,
             Number(amount),
             payment_date,
             payment_method || "Cash",
             payment_status || "Paid",
-            optionalValue(description)
+            optionalValue(description),
+            req.user.id || null
         ]);
 
         res.status(201).json({
@@ -1358,15 +1406,16 @@ app.post("/api/commissions", async(req, res) => {
         const [result] = await db.query(`
             INSERT INTO commissions
             (deal_id, employee_id, commission_rate, commission_amount,
-             commission_date, payment_status)
-            VALUES (?, ?, ?, ?, ?, ?)
+             commission_date, payment_status, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         `, [
             deal_id,
             employee_id,
             Number(commission_rate),
             Number(commission_amount),
             optionalValue(commission_date),
-            payment_status || "Pending"
+            payment_status || "Pending",
+            req.user.id || null
         ]);
 
         res.status(201).json({
