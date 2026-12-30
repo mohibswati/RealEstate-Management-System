@@ -327,6 +327,7 @@ let currentModule = "dashboard";
 let allRows = [];
 let editingRecordId = null;
 let referenceOptions = {};
+let isAdmin = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -523,7 +524,7 @@ function renderTable(rows) {
 
     const config = getFormConfig();
 
-    if (config) {
+    if (config && isAdmin) {
         const th = document.createElement("th");
         th.textContent = "Actions";
         headerRow.appendChild(th);
@@ -535,7 +536,7 @@ function renderTable(rows) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
 
-        td.colSpan = columns.length + (config ? 1 : 0) || 1;
+        td.colSpan = columns.length + (config && isAdmin ? 1 : 0) || 1;
         td.textContent = "No records found.";
 
         tr.appendChild(td);
@@ -552,7 +553,7 @@ function renderTable(rows) {
             tr.appendChild(td);
         });
 
-        if (config) {
+        if (config && isAdmin) {
             const actionCell = document.createElement("td");
 
             const editButton = document.createElement("button");
@@ -595,7 +596,7 @@ async function loadTable() {
     const addButton = $("addBtn");
     const config = getFormConfig();
 
-    if (config) {
+    if (config && isAdmin) {
         addButton.hidden = false;
         addButton.disabled = false;
         addButton.style.display = "inline-flex";
@@ -737,7 +738,7 @@ function buildForm(fields, optionsByEndpoint = {}) {
 async function openRecordForm(record = null) {
     const config = getFormConfig();
 
-    if (!config) return;
+    if (!isAdmin || !config) return;
 
     editingRecordId = record ? record[config.idField] : null;
 
@@ -791,7 +792,7 @@ async function saveRecord(event) {
 
     const config = getFormConfig();
 
-    if (!config) return;
+    if (!isAdmin || !config) return;
 
     const wasEditing = editingRecordId !== null;
     const recordId = editingRecordId;
@@ -881,7 +882,7 @@ async function saveRecord(event) {
 async function deleteRecord(id) {
     const config = getFormConfig();
 
-    if (!config) return;
+    if (!isAdmin || !config) return;
 
     const confirmed = confirm(
         `Are you sure you want to delete this ${config.title.toLowerCase()}?`
@@ -1001,8 +1002,9 @@ function setupButtons() {
 async function setupAccount() {
     const { user } = await apiRequest("/api/auth/me");
 
+    isAdmin = user.role === "admin";
     $("accountName").textContent = user.name;
-    $("accountRole").textContent = user.role === "admin" ? "Admin" : "User";
+    $("accountRole").textContent = isAdmin ? "Admin" : "Read-only User";
 
     if (user.role === "admin") {
         const link = document.createElement("a");

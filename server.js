@@ -171,6 +171,15 @@ app.use(auth.requireLogin);
 app.use(auth.sessionRoutes);
 app.use(auth.userRoutes);
 
+// All record-creation, update and delete APIs are admin-only.
+// Read-only users can still use every GET endpoint.
+app.use("/api", (req, res, next) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+        return auth.requireAdmin(req, res, next);
+    }
+    next();
+});
+
 app.get(["/", "/index.html"], sendPage("index.html"));
 app.get("/script.js", sendPage("script.js"));
 app.get("/users", auth.requireAdmin, sendPage("users.html"));

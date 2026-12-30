@@ -39,6 +39,9 @@ function ensureSchema() {
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) DEFAULT CHARSET = utf8mb4
             `);
+            // Only APP_USERNAME / APP_PASSWORD is an administrator.
+            // Downgrade any previously promoted registered accounts.
+            await db.query("UPDATE app_users SET role = 'user' WHERE role <> 'user'");
             await db.query(`
                 CREATE TABLE IF NOT EXISTS app_sessions (
                     token_hash CHAR(64) PRIMARY KEY,
@@ -399,7 +402,7 @@ userRoutes.put("/api/users/:id", async(req, res) => {
     const { role, is_active: isActive } = req.body || {};
 
     const problem = profileError(name, email) ||
-        (!["user", "admin"].includes(role) ? "Role must be user or admin." : null) ||
+        (role !== "user" ? "Registered accounts must remain read-only users." : null) ||
         (typeof isActive !== "boolean" ? "Status is not valid." : null);
     if (problem) return res.status(400).json({ message: problem });
 
@@ -407,7 +410,7 @@ userRoutes.put("/api/users/:id", async(req, res) => {
         await db.query(
             `UPDATE app_users SET full_name = ?, email = ?, role = ?,
                     is_active = ? WHERE user_id = ?`,
-            [name, email, role, isActive, id]
+            [name, email, "user", isActive, id]
         );
     } catch (error) {
         if (error.code === "ER_DUP_ENTRY") {
