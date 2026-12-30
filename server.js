@@ -194,6 +194,12 @@ async function ensureOwnershipSchema() {
                     await db.query(`ALTER TABLE ${table} ADD COLUMN created_by INT NULL`);
                 }
             }
+            const [rateColumns] = await db.query(
+                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employees' AND COLUMN_NAME = 'commission_rate'"
+            );
+            if (!rateColumns.length) {
+                await db.query("ALTER TABLE employees ADD COLUMN commission_rate DECIMAL(5,2) NOT NULL DEFAULT 0");
+            }
         })().catch(error => { ownershipSchemaReady = undefined; throw error; });
     }
     return ownershipSchemaReady;
@@ -633,7 +639,8 @@ app.get("/api/employees", async(req, res) => {
     try {
         const [rows] = await db.query(
             `SELECT employee_id, employee_name, phone, email, job_title,
-                    salary, DATE_FORMAT(hire_date, '%Y-%m-%d') AS hire_date, created_by
+                    salary, commission_rate,
+                    DATE_FORMAT(hire_date, '%Y-%m-%d') AS hire_date, created_by
              FROM employees
              ORDER BY employee_id DESC`
         );
@@ -653,7 +660,8 @@ app.post("/api/employees", async(req, res) => {
             email,
             job_title,
             salary,
-            hire_date
+            hire_date,
+            commission_rate
         } = req.body;
 
         if (!employee_name || !employee_name.trim()) {
@@ -675,6 +683,11 @@ app.post("/api/employees", async(req, res) => {
             });
         }
 
+        if (req.user.role === "admin" &&
+            (!isNonNegativeNumber(commission_rate ?? 0) || Number(commission_rate ?? 0) > 100)) {
+            return res.status(400).json({ message: "Commission rate must be between 0 and 100." });
+        }
+
         if (email && !isValidEmail(email)) {
             return res.status(400).json({
                 message: "Please enter a valid email address."
@@ -683,8 +696,8 @@ app.post("/api/employees", async(req, res) => {
 
         const [result] = await db.query(`
             INSERT INTO employees
-            (employee_name, phone, email, job_title, salary, hire_date, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (employee_name, phone, email, job_title, salary, hire_date, commission_rate, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `, [
             employee_name.trim(),
             optionalValue(phone),
@@ -693,6 +706,7 @@ app.post("/api/employees", async(req, res) => {
             salary === "" || salary === undefined || salary === null ?
                 null : Number(salary),
             optionalValue(hire_date),
+            req.user.role === "admin" ? Number(commission_rate ?? 0) : 0,
             req.user.id || null
         ]);
 
@@ -715,7 +729,8 @@ app.put("/api/employees/:id", async(req, res) => {
             email,
             job_title,
             salary,
-            hire_date
+            hire_date,
+            commission_rate
         } = req.body;
 
         if (!isPositiveInteger(id)) {
@@ -741,6 +756,11 @@ app.put("/api/employees/:id", async(req, res) => {
             });
         }
 
+        if (req.user.role === "admin" &&
+            (!isNonNegativeNumber(commission_rate ?? 0) || Number(commission_rate ?? 0) > 100)) {
+            return res.status(400).json({ message: "Commission rate must be between 0 and 100." });
+        }
+
         if (email && !isValidEmail(email)) {
             return res.status(400).json({
                 message: "Please enter a valid email address."
@@ -750,7 +770,8 @@ app.put("/api/employees/:id", async(req, res) => {
         const [result] = await db.query(`
             UPDATE employees
             SET employee_name = ?, phone = ?, email = ?, job_title = ?,
-                salary = ?, hire_date = ?
+                salary = ?, hire_date = ?,
+                commission_rate = CASE WHEN ? = 1 THEN ? ELSE commission_rate END
             WHERE employee_id = ?
         `, [
             employee_name.trim(),
@@ -760,6 +781,8 @@ app.put("/api/employees/:id", async(req, res) => {
             salary === "" || salary === undefined || salary === null ?
                 null : Number(salary),
             optionalValue(hire_date),
+            req.user.role === "admin" ? 1 : 0,
+            req.user.role === "admin" ? Number(commission_rate ?? 0) : 0,
             id
         ]);
 
@@ -871,25 +894,53 @@ app.post("/api/deals", async(req, res) => {
             });
         }
 
-        const [result] = await db.query(`
-            INSERT INTO deals
-            (property_id, client_id, employee_id, deal_type,
-             deal_amount, deal_date, deal_status, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `, [
-            property_id,
-            client_id,
-            employee_id,
-            deal_type,
-            Number(deal_amount),
-            deal_date,
-            deal_status || "Pending",
-            req.user.id || null
-        ]);
+        const connection = await db.getConnection();
+        let dealId;
+        let commissionCreated = false;
+        try {
+            await connection.beginTransaction();
+            const [result] = await connection.query(`
+                INSERT INTO deals
+                (property_id, client_id, employee_id, deal_type,
+                 deal_amount, deal_date, deal_status, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `, [
+                property_id, client_id, employee_id, deal_type,
+                Number(deal_amount), deal_date, deal_status || "Pending",
+                req.user.id || null
+            ]);
+            dealId = result.insertId;
+
+            const [employees] = await connection.query(
+                "SELECT commission_rate FROM employees WHERE employee_id = ? FOR UPDATE",
+                [employee_id]
+            );
+            if (!employees.length) throw new Error("Selected employee was not found.");
+            const rate = Number(employees[0].commission_rate || 0);
+            const amount = Math.round(Number(deal_amount) * rate * 100) / 100;
+            if (rate > 0) {
+                await connection.query(`
+                    INSERT INTO commissions
+                    (deal_id, employee_id, commission_rate, commission_amount,
+                     commission_date, payment_status, created_by)
+                    VALUES (?, ?, ?, ?, ?, 'Pending', ?)
+                `, [dealId, employee_id, rate, amount, deal_date, req.user.id || null]);
+                commissionCreated = true;
+            }
+            await connection.commit();
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
 
         res.status(201).json({
-            message: "Deal added successfully!",
-            deal_id: result.insertId
+            message: commissionCreated ?
+                "Deal added and employee commission calculated automatically!" :
+                "Deal added successfully. The selected employee has a 0% commission rate.",
+            deal_id: dealId,
+            commission_created: commissionCreated
         });
     } catch (error) {
         sendDatabaseError(res, error, "Deal");
@@ -1362,33 +1413,31 @@ app.get("/api/commissions", async(req, res) => {
 // Add commission
 app.post("/api/commissions", async(req, res) => {
     try {
-        const {
-            deal_id,
-            employee_id,
-            commission_rate,
-            commission_amount,
-            commission_date,
-            payment_status
-        } = req.body;
+        const { deal_id, employee_id, commission_date, payment_status } = req.body;
 
-        if (!isPositiveInteger(deal_id) ||
-            !isPositiveInteger(employee_id)) {
-            return res.status(400).json({
-                message: "Please select a deal and employee."
-            });
+        if (!isPositiveInteger(deal_id) || !isPositiveInteger(employee_id)) {
+            return res.status(400).json({ message: "Please select a deal and employee." });
         }
 
-        if (!isNonNegativeNumber(commission_rate) ||
-            Number(commission_rate) > 100) {
-            return res.status(400).json({
-                message: "Commission rate must be between 0 and 100."
-            });
+        const [deals] = await db.query(
+            "SELECT deal_amount, deal_date FROM deals WHERE deal_id = ?", [deal_id]
+        );
+        const [employees] = await db.query(
+            "SELECT commission_rate FROM employees WHERE employee_id = ?", [employee_id]
+        );
+        if (!deals.length || !employees.length) {
+            return res.status(400).json({ message: "Selected deal or employee was not found." });
         }
-
-        if (!isNonNegativeNumber(commission_amount)) {
-            return res.status(400).json({
-                message: "Commission amount must be a valid non-negative number."
-            });
+        const rate = Number(employees[0].commission_rate || 0);
+        const amount = Math.round(Number(deals[0].deal_amount) * rate * 100) / 100;
+        if (rate <= 0) {
+            return res.status(400).json({ message: "Set a commission rate for this employee first." });
+        }
+        const [existing] = await db.query(
+            "SELECT commission_id FROM commissions WHERE deal_id = ? LIMIT 1", [deal_id]
+        );
+        if (existing.length) {
+            return res.status(409).json({ message: "A commission already exists for this deal." });
         }
 
         if (commission_date && !isValidDate(commission_date)) {
@@ -1411,16 +1460,18 @@ app.post("/api/commissions", async(req, res) => {
         `, [
             deal_id,
             employee_id,
-            Number(commission_rate),
-            Number(commission_amount),
-            optionalValue(commission_date),
+            rate,
+            amount,
+            optionalValue(commission_date) || deals[0].deal_date,
             payment_status || "Pending",
             req.user.id || null
         ]);
 
         res.status(201).json({
-            message: "Commission added successfully!",
-            commission_id: result.insertId
+            message: "Commission calculated and added successfully!",
+            commission_id: result.insertId,
+            commission_rate: rate,
+            commission_amount: amount
         });
     } catch (error) {
         sendDatabaseError(res, error, "Commission");
@@ -1434,8 +1485,6 @@ app.put("/api/commissions/:id", async(req, res) => {
         const {
             deal_id,
             employee_id,
-            commission_rate,
-            commission_amount,
             commission_date,
             payment_status
         } = req.body;
@@ -1451,18 +1500,17 @@ app.put("/api/commissions/:id", async(req, res) => {
             });
         }
 
-        if (!isNonNegativeNumber(commission_rate) ||
-            Number(commission_rate) > 100) {
-            return res.status(400).json({
-                message: "Commission rate must be between 0 and 100."
-            });
+        const [deals] = await db.query(
+            "SELECT deal_amount, deal_date FROM deals WHERE deal_id = ?", [deal_id]
+        );
+        const [employees] = await db.query(
+            "SELECT commission_rate FROM employees WHERE employee_id = ?", [employee_id]
+        );
+        if (!deals.length || !employees.length) {
+            return res.status(400).json({ message: "Selected deal or employee was not found." });
         }
-
-        if (!isNonNegativeNumber(commission_amount)) {
-            return res.status(400).json({
-                message: "Commission amount must be a valid non-negative number."
-            });
-        }
+        const rate = Number(employees[0].commission_rate || 0);
+        const amount = Math.round(Number(deals[0].deal_amount) * rate * 100) / 100;
 
         if (commission_date && !isValidDate(commission_date)) {
             return res.status(400).json({
@@ -1484,9 +1532,9 @@ app.put("/api/commissions/:id", async(req, res) => {
         `, [
             deal_id,
             employee_id,
-            Number(commission_rate),
-            Number(commission_amount),
-            optionalValue(commission_date),
+            rate,
+            amount,
+            optionalValue(commission_date) || deals[0].deal_date,
             payment_status,
             id
         ]);
