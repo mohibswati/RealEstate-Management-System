@@ -531,7 +531,8 @@ function renderTable(rows) {
 
     const config = getFormConfig();
 
-    if (config && rows.some(canManageRecord)) {
+    const showActions = Boolean(config && (isAdmin || rows.some(canManageRecord)));
+    if (showActions) {
         const th = document.createElement("th");
         th.textContent = "Actions";
         headerRow.appendChild(th);
@@ -543,7 +544,7 @@ function renderTable(rows) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
 
-        td.colSpan = columns.length + (config && isAdmin ? 1 : 0) || 1;
+        td.colSpan = columns.length + (showActions ? 1 : 0) || 1;
         td.textContent = "No records found.";
 
         tr.appendChild(td);
@@ -560,8 +561,13 @@ function renderTable(rows) {
             tr.appendChild(td);
         });
 
-        if (config && canManageRecord(row)) {
+        if (showActions) {
             const actionCell = document.createElement("td");
+            if (!canManageRecord(row)) {
+                tr.appendChild(actionCell);
+                body.appendChild(tr);
+                return;
+            }
 
             const editButton = document.createElement("button");
             editButton.type = "button";
